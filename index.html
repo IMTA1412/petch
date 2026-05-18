@@ -1,0 +1,944 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>SPC Factory Tycoon - Quality Control Simulator</title>
+    <!-- Tailwind CSS & FontAwesome -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Clean Google Fonts for modern look -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+    
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #0f172a;
+            color: #f1f5f9;
+            touch-action: none;
+            overflow-x: hidden;
+        }
+        .code-font {
+            font-family: 'JetBrains Mono', monospace;
+        }
+        .glow-green {
+            box-shadow: 0 0 15px rgba(16, 185, 129, 0.2);
+            border-color: rgba(16, 185, 129, 0.4);
+        }
+        .glow-red {
+            box-shadow: 0 0 15px rgba(239, 68, 68, 0.2);
+            border-color: rgba(239, 68, 68, 0.4);
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between p-4 md:p-6 select-none">
+
+    <!-- Header & Dashboard Summary -->
+    <header class="w-full max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-center pb-4 mb-6 border-b border-slate-800 gap-4">
+        <div class="flex items-center gap-3">
+            <div class="w-10 h-10 bg-indigo-950 border border-indigo-500 rounded-lg flex items-center justify-center shadow-md">
+                <i class="fa-solid fa-industry text-indigo-400 text-xl"></i>
+            </div>
+            <div>
+                <h1 class="text-xl md:text-2xl font-bold text-white tracking-tight">SPC FACTORY TYCOON</h1>
+                <p class="text-xs text-indigo-400 font-semibold code-font">STATISTICAL PROCESS CONTROL // ONLINE</p>
+            </div>
+        </div>
+
+        <!-- Budget & Stats Dashboard -->
+        <div class="flex flex-wrap items-center gap-4 bg-slate-900/90 p-3 rounded-lg border border-slate-800">
+            <div class="text-left">
+                <span class="text-[10px] text-slate-500 block uppercase font-bold tracking-wider">Budget</span>
+                <span class="text-lg font-bold text-emerald-400 code-font" id="budget-text">$1,000</span>
+            </div>
+            <div class="h-8 w-px bg-slate-800"></div>
+            <div class="text-left">
+                <span class="text-[10px] text-slate-500 block uppercase font-bold tracking-wider">OK Parts</span>
+                <span class="text-sm font-semibold text-sky-400 code-font" id="stats-ok">0</span>
+            </div>
+            <div class="h-8 w-px bg-slate-800"></div>
+            <div class="text-left">
+                <span class="text-[10px] text-slate-500 block uppercase font-bold tracking-wider">Defect (NG)</span>
+                <span class="text-sm font-semibold text-rose-400 code-font" id="stats-defects">0</span>
+            </div>
+            <div class="h-8 w-px bg-slate-800"></div>
+            <button id="soundToggle" class="px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded hover:bg-slate-800 transition-all text-xs flex items-center gap-1.5">
+                <i id="soundIcon" class="fa-solid fa-volume-high text-sky-400"></i>
+                <span class="text-[11px] text-slate-400 hidden md:inline">SFX On</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="w-full max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-6 flex-grow">
+        
+        <!-- Left Column: Conveyor & Stats -->
+        <div class="lg:col-span-4 flex flex-col gap-4">
+            
+            <!-- Conveyor Belt Panel -->
+            <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-4 flex flex-col gap-3 relative overflow-hidden">
+                <span class="text-xs text-slate-400 font-semibold uppercase tracking-wider"><i class="fa-solid fa-truck-ramp-box text-indigo-400 mr-1.5"></i> Production Conveyor Belt</span>
+                
+                <!-- Conveyor Canvas Container -->
+                <div class="relative w-full h-28 bg-slate-950 rounded-lg border border-slate-800 overflow-hidden">
+                    <canvas id="conveyorCanvas" class="w-full h-full"></canvas>
+                    
+                    <!-- Laser Measurement Sensor Light -->
+                    <div id="sensor-light" class="absolute top-2 right-2 w-3.5 h-3.5 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]"></div>
+                </div>
+
+                <!-- Latest Measured Part Stats -->
+                <div class="grid grid-cols-2 gap-3 bg-slate-950/50 p-3 rounded-lg border border-slate-800/60">
+                    <div>
+                        <span class="text-[10px] text-slate-500 block uppercase font-bold tracking-wider">Last Measurement</span>
+                        <span id="latest-measure" class="text-lg font-bold code-font text-white">10.000 mm</span>
+                    </div>
+                    <div>
+                        <span class="text-[10px] text-slate-500 block uppercase font-bold tracking-wider">Part Status</span>
+                        <span id="latest-status" class="text-xs font-semibold px-2 py-0.5 rounded bg-emerald-950 text-emerald-400 inline-block mt-1">Normal (OK)</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Process Capability Metrics (Cp/Cpk) -->
+            <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-4 flex flex-col gap-3 relative">
+                <span class="text-xs text-slate-400 font-semibold uppercase tracking-wider"><i class="fa-solid fa-calculator text-amber-500 mr-1.5"></i> Process Capability</span>
+                
+                <div class="grid grid-cols-2 gap-3">
+                    <!-- Cp -->
+                    <div class="bg-slate-950 p-2.5 rounded border border-slate-800/80 text-center relative">
+                        <span class="text-[10px] text-slate-400 block font-bold tracking-wider">Potential ($C_p$)</span>
+                        <span id="cp-val" class="text-lg font-bold code-font text-sky-400">1.33</span>
+                        <div class="text-[9px] text-slate-500 mt-1">Formula: $C_p = \frac{\text{USL} - \text{LSL}}{6\sigma}$</div>
+                    </div>
+                    <!-- Cpk -->
+                    <div class="bg-slate-950 p-2.5 rounded border border-slate-800/80 text-center relative" id="cpk-box">
+                        <span class="text-[10px] text-slate-400 block font-bold tracking-wider">Performance ($C_{pk}$)</span>
+                        <span id="cpk-val" class="text-lg font-bold code-font text-sky-400">1.25</span>
+                        <div class="text-[9px] text-slate-500 mt-1">Formula: $C_{pk} = \min\left(\frac{\text{USL}-\mu}{3\sigma}, \frac{\mu-\text{LSL}}{3\sigma}\right)$</div>
+                    </div>
+                </div>
+
+                <div class="text-[11px] text-slate-400 bg-slate-950/40 p-2 rounded border border-slate-800/60 leading-normal">
+                    *Target: Keep <span class="text-emerald-400 font-semibold">$C_{pk} \ge 1.33$</span> for a <span class="text-emerald-400 font-bold">1.5x</span> revenue bonus!
+                </div>
+            </div>
+
+            <!-- SPC Warnings & Machine Logs -->
+            <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-4 flex-grow flex flex-col gap-2 min-h-[150px]">
+                <span class="text-xs text-slate-400 font-semibold uppercase tracking-wider"><i class="fa-solid fa-terminal text-rose-500 mr-1.5"></i> Quality Control Terminal</span>
+                <div id="spc-warnings" class="flex flex-col gap-1.5 overflow-y-auto max-h-[160px] pr-1 flex-grow text-xs code-font">
+                    <div class="text-emerald-500"><i class="fa-solid fa-circle-check mr-1"></i> System running stable...</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Center Column: Control Chart (X-bar Run Chart) -->
+        <div class="lg:col-span-5 flex flex-col gap-4">
+            <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-4 flex flex-col gap-3 flex-grow relative">
+                <div class="flex justify-between items-center border-b border-slate-800 pb-2">
+                    <span class="text-xs text-slate-400 font-semibold uppercase tracking-wider"><i class="fa-solid fa-chart-line text-indigo-400 mr-1.5"></i> SPC Control Chart (X-bar Run Chart)</span>
+                    <span class="text-[10px] text-slate-500 code-font">Last 15 samples</span>
+                </div>
+
+                <!-- Chart Canvas Container -->
+                <div class="relative w-full flex-grow min-h-[300px] bg-slate-950 rounded-lg overflow-hidden border border-slate-800/60 p-2">
+                    <canvas id="spcChartCanvas" class="w-full h-full"></canvas>
+                </div>
+
+                <!-- Control Limits Label Info -->
+                <div class="grid grid-cols-3 text-[10px] text-center bg-slate-950/60 p-2 rounded gap-2 border border-slate-800/80">
+                    <div>
+                        <span class="w-2 h-2 bg-red-600 inline-block mr-1 rounded-sm align-middle"></span>
+                        <span class="text-slate-400">Limits (USL/LSL): $\pm 0.15$</span>
+                    </div>
+                    <div>
+                        <span class="w-2 h-0.5 bg-yellow-500 inline-block mr-1 align-middle"></span>
+                        <span class="text-slate-400">Control (UCL/LCL): $\pm 3\sigma$</span>
+                    </div>
+                    <div>
+                        <span class="w-2 h-0.5 bg-green-500 inline-block mr-1 align-middle"></span>
+                        <span class="text-slate-400">Target (CL): $10.00$</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right Column: Calibration Controls & Upgrades -->
+        <div class="lg:col-span-3 flex flex-col gap-4">
+            
+            <!-- Calibration Station -->
+            <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-4 flex flex-col gap-3">
+                <span class="text-xs text-slate-400 font-semibold uppercase tracking-wider"><i class="fa-solid fa-sliders text-indigo-400 mr-1.5"></i> Machine Calibration</span>
+                
+                <div class="flex flex-col gap-2">
+                    <!-- Increase Mean -->
+                    <button id="adjust-up-btn" class="py-2.5 bg-slate-950 border border-slate-800 hover:border-indigo-500 rounded-lg text-xs font-semibold transition-all active:scale-95 flex items-center justify-center gap-1.5">
+                        <i class="fa-solid fa-arrow-up text-indigo-400"></i> Tune Mean Up (+Mean $\mu$)
+                    </button>
+                    <!-- Decrease Mean -->
+                    <button id="adjust-down-btn" class="py-2.5 bg-slate-950 border border-slate-800 hover:border-indigo-500 rounded-lg text-xs font-semibold transition-all active:scale-95 flex items-center justify-center gap-1.5">
+                        <i class="fa-solid fa-arrow-down text-indigo-400"></i> Tune Mean Down (-Mean $\mu$)
+                    </button>
+                    <!-- Lubricate / Reduce Sigma -->
+                    <button id="lubricate-btn" class="py-2.5 bg-slate-950 border border-slate-800 hover:border-amber-500 rounded-lg text-xs font-semibold transition-all active:scale-95 flex items-center justify-center gap-1.5">
+                        <i class="fa-solid fa-oil-can text-amber-500"></i> Calibrate / Lubricate (Reduce $\sigma$)
+                    </button>
+                </div>
+
+                <!-- Internal Stat Values display -->
+                <div class="bg-slate-950/85 p-2 rounded-lg text-[10px] code-font text-slate-400 flex flex-col gap-1 border border-slate-800">
+                    <div class="flex justify-between">
+                        <span>Actual Mean ($\mu$):</span>
+                        <span id="stat-current-mean" class="text-indigo-400 font-bold">10.000 mm</span>
+                    </div>
+                    <div class="flex justify-between">
+                        <span>Actual Deviation ($\sigma$):</span>
+                        <span id="stat-current-sigma" class="text-amber-500 font-bold">0.030 mm</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Upgrades List -->
+            <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-4 flex-grow flex flex-col gap-3">
+                <span class="text-xs text-slate-400 font-semibold uppercase tracking-wider"><i class="fa-solid fa-circle-chevron-up text-emerald-500 mr-1.5"></i> Facility Upgrades</span>
+                
+                <div class="flex flex-col gap-2.5 overflow-y-auto max-h-[250px] pr-1" id="upgrades-list">
+                    <!-- Instantiated by JS -->
+                </div>
+            </div>
+
+        </div>
+
+    </main>
+
+    <!-- Game Over / Maintenance Modal -->
+    <div id="alert-modal" class="fixed inset-0 bg-black/85 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+        <div class="bg-slate-900 border border-red-500/50 rounded-xl max-w-sm w-full p-6 text-center flex flex-col items-center gap-4 shadow-lg">
+            <div class="w-14 h-14 rounded-full bg-red-950/50 border border-red-500 flex items-center justify-center text-red-500 text-2xl animate-bounce">
+                <i class="fa-solid fa-triangle-exclamation"></i>
+            </div>
+            <h2 class="text-lg font-bold text-red-400 uppercase tracking-widest">Process Out of Control!</h2>
+            <p class="text-xs text-slate-300 leading-normal" id="alert-text">
+                Your budget fell below zero due to continuous production of defective items. The system will perform emergency machine recalibration and restore the pipeline.
+            </p>
+            <button id="modal-close-btn" class="w-full py-2.5 bg-red-600 hover:bg-red-500 text-white font-semibold rounded-lg transition-all text-xs uppercase tracking-wider">
+                Acknowledge & Repair ($300 Cost)
+            </button>
+        </div>
+    </div>
+
+    <!-- Footer -->
+    <footer class="w-full max-w-7xl mx-auto text-center py-4 mt-6 border-t border-slate-800 text-[10px] text-slate-500 flex flex-col sm:flex-row justify-between items-center gap-2 code-font">
+        <span>© 2026 SPC QUALITY CONTROL FACILITY CO.</span>
+        <div class="flex gap-4">
+            <span>Target Size: $10.00\text{ mm}$</span>
+            <span>Tolerances: $\pm 0.15\text{ mm}$</span>
+        </div>
+    </footer>
+
+    <!-- Core Game Logic -->
+    <script>
+        // ==========================================
+        // 1. SOUND MANAGER (WEB AUDIO API - 100% SELF-CONTAINED)
+        // ==========================================
+        let soundEnabled = true;
+        const soundToggle = document.getElementById('soundToggle');
+        const soundIcon = document.getElementById('soundIcon');
+
+        function playSound(type) {
+            if (!soundEnabled) return;
+            try {
+                const AudioContext = window.AudioContext || window.webkitAudioContext;
+                if (!AudioContext) return;
+                const ctx = new AudioContext();
+                
+                if (type === 'laser') {
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(1000, ctx.currentTime);
+                    osc.frequency.exponentialRampToValueAtTime(1200, ctx.currentTime + 0.05);
+                    gain.gain.setValueAtTime(0.04, ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.05);
+                    osc.connect(gain);
+                    gain.connect(ctx.destination);
+                    osc.start();
+                    osc.stop(ctx.currentTime + 0.06);
+                } else if (type === 'defect') {
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(220, ctx.currentTime);
+                    osc.frequency.linearRampToValueAtTime(60, ctx.currentTime + 0.2);
+                    gain.gain.setValueAtTime(0.12, ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.2);
+                    osc.connect(gain);
+                    gain.connect(ctx.destination);
+                    osc.start();
+                    osc.stop(ctx.currentTime + 0.22);
+                } else if (type === 'adjust') {
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(440, ctx.currentTime);
+                    osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.1);
+                    gain.gain.setValueAtTime(0.05, ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.12);
+                    osc.connect(gain);
+                    gain.connect(ctx.destination);
+                    osc.start();
+                    osc.stop(ctx.currentTime + 0.13);
+                } else if (type === 'alarm') {
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(350, ctx.currentTime);
+                    osc.frequency.linearRampToValueAtTime(700, ctx.currentTime + 0.25);
+                    gain.gain.setValueAtTime(0.1, ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.25);
+                    osc.connect(gain);
+                    gain.connect(ctx.destination);
+                    osc.start();
+                    osc.stop(ctx.currentTime + 0.28);
+                }
+            } catch (e) {
+                console.warn(e);
+            }
+        }
+
+        soundToggle.addEventListener('click', () => {
+            soundEnabled = !soundEnabled;
+            if (soundEnabled) {
+                soundIcon.className = "fa-solid fa-volume-high text-sky-400";
+                playSound('adjust');
+            } else {
+                soundIcon.className = "fa-solid fa-volume-xmark text-slate-600";
+            }
+        });
+
+
+        // ==========================================
+        // 2. SPC VARIABLES & SETTINGS
+        // ==========================================
+        let isPlaying = true;
+        let budget = 1000;
+        let statsOK = 0;
+        let statsDefect = 0;
+
+        const targetValue = 10.00; // Perfect cylinder size
+        const usl = 10.15;        // Upper Spec Limit
+        const lsl = 9.85;         // Lower Spec Limit
+
+        let machineMean = 10.00;  // Current process mean
+        let machineSigma = 0.030; // Current process standard deviation
+        
+        let measurements = [];    // Historical record of the last 15 parts
+        let partsOnBelt = [];     // Dynamic physically rendered parts
+
+        let conveyorSpeed = 2.5;  
+        let lastPartSpawn = 0;    
+        let spawnInterval = 1800; // Milliseconds between spawns
+
+        // Upgrades Configuration
+        const upgrades = [
+            {
+                id: 'auto_calibrator',
+                name: 'Auto-Calibrator v1',
+                desc: 'Slowly and continuously corrects machine drift toward target value.',
+                level: 0,
+                cost: 200,
+                icon: 'fa-solid fa-robot',
+                purchased: false
+            },
+            {
+                id: 'heavier_vibration_damper',
+                name: 'Vibration Isolator',
+                desc: 'Reduces the speed and occurrence of machine variance drift over time.',
+                level: 0,
+                cost: 350,
+                icon: 'fa-solid fa-shield-halved',
+                purchased: false
+            },
+            {
+                id: 'precision_sensor',
+                name: 'Auto-Reject Pro',
+                desc: 'Instantly discards NG items, reducing the penalty fee by 80%.',
+                level: 0,
+                cost: 500,
+                icon: 'fa-solid fa-compress',
+                purchased: false
+            },
+            {
+                id: 'conveyor_upgrade',
+                name: 'High-Velocity Belt',
+                desc: 'Increases conveyor throughput speed, improving baseline revenue by 50%.',
+                level: 0,
+                cost: 250,
+                icon: 'fa-solid fa-gauge-high',
+                purchased: false
+            }
+        ];
+
+
+        // ==========================================
+        // 3. CANVAS SYSTEM SETUP
+        // ==========================================
+        const conveyorCanvas = document.getElementById('conveyorCanvas');
+        const cc = conveyorCanvas.getContext('2d');
+        
+        const spcChartCanvas = document.getElementById('spcChartCanvas');
+        const scc = spcChartCanvas.getContext('2d');
+
+        function resizeCanvases() {
+            conveyorCanvas.width = conveyorCanvas.parentElement.clientWidth;
+            conveyorCanvas.height = conveyorCanvas.parentElement.clientHeight;
+            
+            spcChartCanvas.width = spcChartCanvas.parentElement.clientWidth;
+            spcChartCanvas.height = spcChartCanvas.parentElement.clientHeight;
+        }
+        window.addEventListener('resize', resizeCanvases);
+        resizeCanvases();
+
+
+        // ==========================================
+        // 4. INTERACTION & SYSTEM CONTROLS
+        // ==========================================
+        const budgetText = document.getElementById('budget-text');
+        const statsOKText = document.getElementById('stats-ok');
+        const statsDefectText = document.getElementById('stats-defects');
+        const latestMeasureText = document.getElementById('latest-measure');
+        const latestStatusText = document.getElementById('latest-status');
+        const spcWarnings = document.getElementById('spc-warnings');
+
+        const currentMeanText = document.getElementById('stat-current-mean');
+        const currentSigmaText = document.getElementById('stat-current-sigma');
+        
+        const cpValText = document.getElementById('cp-val');
+        const cpkValText = document.getElementById('cpk-val');
+        const cpkBox = document.getElementById('cpk-box');
+
+        // Box-Muller Transform for standard normal distribution mapping
+        function randomNormal(mean, stdDev) {
+            let u = 0, v = 0;
+            while(u === 0) u = Math.random(); 
+            while(v === 0) v = Math.random();
+            const num = Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+            return num * stdDev + mean;
+        }
+
+        // Initialize with default historical run points
+        for (let i = 0; i < 15; i++) {
+            measurements.push(randomNormal(targetValue, 0.025));
+        }
+
+        // Configuration action events
+        document.getElementById('adjust-up-btn').addEventListener('click', () => {
+            playSound('adjust');
+            machineMean = Math.min(10.15, machineMean + 0.015);
+            updateControlStatsUI();
+        });
+        document.getElementById('adjust-down-btn').addEventListener('click', () => {
+            playSound('adjust');
+            machineMean = Math.max(9.85, machineMean - 0.015);
+            updateControlStatsUI();
+        });
+        document.getElementById('lubricate-btn').addEventListener('click', () => {
+            playSound('adjust');
+            machineSigma = Math.max(0.012, machineSigma - 0.008);
+            updateControlStatsUI();
+        });
+
+        function updateControlStatsUI() {
+            currentMeanText.innerText = `${machineMean.toFixed(3)} mm`;
+            currentSigmaText.innerText = `${machineSigma.toFixed(3)} mm`;
+        }
+        updateControlStatsUI();
+
+        const alertModal = document.getElementById('alert-modal');
+        const modalCloseBtn = document.getElementById('modal-close-btn');
+        modalCloseBtn.addEventListener('click', () => {
+            alertModal.classList.add('hidden');
+            machineMean = 10.00;
+            machineSigma = 0.030;
+            budget = Math.max(100, budget - 300); // Penalty maintenance deduction fee
+            isPlaying = true;
+            updateControlStatsUI();
+            addSPCWarning("Emergency maintenance completed. System recalibrated.", "info");
+        });
+
+
+        // ==========================================
+        // 5. PRODUCTION PHYSICS & SPC TIMELINE LOOP
+        // ==========================================
+        function updateGame(time) {
+            if (!isPlaying) {
+                requestAnimationFrame(updateGame);
+                return;
+            }
+
+            // Slowly drift variables over time to simulate tool wear/machine heat
+            if (time % 100 < 2) {
+                const driftAmount = (Math.random() - 0.5) * 0.002;
+                machineMean += driftAmount;
+
+                const damperFactor = upgrades.find(u => u.id === 'heavier_vibration_damper').purchased ? 0.0003 : 0.0008;
+                machineSigma += Math.random() * damperFactor;
+
+                updateControlStatsUI();
+            }
+
+            // Auto calibrator modifier
+            if (upgrades.find(u => u.id === 'auto_calibrator').purchased) {
+                if (Math.abs(machineMean - targetValue) > 0.003) {
+                    const correction = (targetValue - machineMean) * 0.015;
+                    machineMean += correction;
+                }
+            }
+
+            // Spawn conveyor parts
+            if (time - lastPartSpawn > spawnInterval) {
+                partsOnBelt.push({
+                    x: 0,
+                    sizeVal: randomNormal(machineMean, machineSigma),
+                    measured: false
+                });
+                lastPartSpawn = time;
+            }
+
+            // Conveyor and Laser check handling
+            for (let i = partsOnBelt.length - 1; i >= 0; i--) {
+                const part = partsOnBelt[i];
+                part.x += conveyorSpeed;
+
+                const sensorX = conveyorCanvas.width * 0.7;
+                if (!part.measured && part.x >= sensorX) {
+                    part.measured = true;
+                    processNewMeasurement(part.sizeVal);
+                }
+
+                if (part.x > conveyorCanvas.width) {
+                    const isDefect = part.sizeVal > usl || part.sizeVal < lsl;
+                    
+                    if (isDefect) {
+                        if (upgrades.find(u => u.id === 'precision_sensor').purchased) {
+                            addSPCWarning("Defect rejected automatically by Auto-Reject module.", "info");
+                            budget -= 15; // Material cost lost
+                        } else {
+                            playSound('defect');
+                            statsDefect++;
+                            budget -= 75; // Heavy compliance defect fine
+                            addSPCWarning("Defect escaped to customer! Standard deduction penalty applied.", "error");
+                        }
+                    } else {
+                        statsOK++;
+                        const bonusPay = upgrades.find(u => u.id === 'conveyor_upgrade').purchased ? 30 : 20;
+                        
+                        const sampleCpk = calculateCpk();
+                        const payout = sampleCpk >= 1.33 ? Math.floor(bonusPay * 1.5) : bonusPay;
+                        
+                        budget += payout;
+                    }
+
+                    partsOnBelt.splice(i, 1);
+                    updateStatsUI();
+                }
+            }
+
+            // Check budget death condition
+            if (budget <= 0) {
+                isPlaying = false;
+                triggerSystemShutdown();
+            }
+
+            renderConveyor();
+            renderControlChart();
+
+            requestAnimationFrame(updateGame);
+        }
+
+
+        // ==========================================
+        // 6. PROCESS CONTROL RUN ANALYSIS
+        // ==========================================
+        function processNewMeasurement(value) {
+            playSound('laser');
+            latestMeasureText.innerText = `${value.toFixed(3)} mm`;
+
+            measurements.push(value);
+            if (measurements.length > 15) {
+                measurements.shift();
+            }
+
+            const sensorLight = document.getElementById('sensor-light');
+            const isDefect = value > usl || value < lsl;
+            
+            if (isDefect) {
+                latestStatusText.innerText = "Defective (NG)";
+                latestStatusText.className = "text-xs font-semibold px-2 py-0.5 rounded bg-red-950 text-red-400 inline-block mt-1";
+                sensorLight.className = "absolute top-2 right-2 w-3.5 h-3.5 rounded-full bg-red-500 shadow-[0_0_12px_rgba(239,68,68,0.7)]";
+            } else {
+                latestStatusText.innerText = "Normal (OK)";
+                latestStatusText.className = "text-xs font-semibold px-2 py-0.5 rounded bg-emerald-950 text-emerald-400 inline-block mt-1";
+                sensorLight.className = "absolute top-2 right-2 w-3.5 h-3.5 rounded-full bg-emerald-500 shadow-[0_0_12px_rgba(16,185,129,0.7)]";
+            }
+
+            analyzeSPCRules(value);
+            updateCapabilityMetrics();
+        }
+
+        function addSPCWarning(text, type = 'info') {
+            const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            const item = document.createElement('div');
+            
+            let colorClass = 'text-slate-400';
+            if (type === 'warn') {
+                colorClass = 'text-yellow-500 font-semibold';
+            } else if (type === 'error') {
+                colorClass = 'text-red-500 font-bold';
+            } else if (type === 'info') {
+                colorClass = 'text-sky-400';
+            }
+
+            item.className = `${colorClass} border-b border-slate-900 pb-1`;
+            item.innerHTML = `<span class="text-slate-600 mr-1">[${time}]</span> ${text}`;
+            
+            spcWarnings.appendChild(item);
+            spcWarnings.scrollTop = spcWarnings.scrollHeight;
+
+            if (spcWarnings.childNodes.length > 15) {
+                spcWarnings.removeChild(spcWarnings.firstChild);
+            }
+        }
+
+        function analyzeSPCRules(currentVal) {
+            const standardDeviation = 0.03;
+            const ucl = targetValue + (3 * standardDeviation); 
+            const lcl = targetValue - (3 * standardDeviation); 
+
+            // Standard Nelson SPC Rules implementation
+            if (currentVal > ucl || currentVal < lcl) {
+                playSound('alarm');
+                addSPCWarning(`Rule 1 Trigger: Value ${currentVal.toFixed(3)} beyond Control Limits! Check alignment.`, "error");
+            }
+
+            if (measurements.length >= 7) {
+                const last7 = measurements.slice(-7);
+                const allAbove = last7.every(v => v > targetValue);
+                const allBelow = last7.every(v => v < targetValue);
+                if (allAbove || allBelow) {
+                    playSound('alarm');
+                    addSPCWarning("Rule 2 Trigger (Shift): 7 points consecutive on one side of Mean line.", "warn");
+                }
+            }
+
+            if (measurements.length >= 6) {
+                const last6 = measurements.slice(-6);
+                let isUp = true;
+                let isDown = true;
+                for (let i = 1; i < last6.length; i++) {
+                    if (last6[i] <= last6[i-1]) isUp = false;
+                    if (last6[i] >= last6[i-1]) isDown = false;
+                }
+                if (isUp || isDown) {
+                    playSound('alarm');
+                    addSPCWarning("Rule 3 Trigger (Trend): 6 points consecutive in dynamic drift direction.", "warn");
+                }
+            }
+        }
+
+        function calculateCpk() {
+            if (measurements.length < 5) return 1.0;
+            const sum = measurements.reduce((a, b) => a + b, 0);
+            const mean = sum / measurements.length;
+            const variance = measurements.reduce((a, b) => a + Math.pow(b - mean, 2), 0) / (measurements.length - 1);
+            const stdDev = Math.max(0.005, Math.sqrt(variance));
+
+            const cpk = Math.min((usl - mean) / (3 * stdDev), (mean - lsl) / (3 * stdDev));
+            return cpk;
+        }
+
+        function updateCapabilityMetrics() {
+            if (measurements.length < 5) return;
+            const sum = measurements.reduce((a, b) => a + b, 0);
+            const mean = sum / measurements.length;
+            const variance = measurements.reduce((a, b) => a + Math.pow(b - mean, 2), 0) / (measurements.length - 1);
+            const stdDev = Math.max(0.005, Math.sqrt(variance));
+
+            const cp = (usl - lsl) / (6 * stdDev);
+            const cpk = Math.min((usl - mean) / (3 * stdDev), (mean - lsl) / (3 * stdDev));
+
+            cpValText.innerText = cp.toFixed(2);
+            cpkValText.innerText = cpk.toFixed(2);
+
+            if (cpk >= 1.33) {
+                cpkBox.className = "bg-emerald-950/40 p-2.5 rounded border border-emerald-500 text-center relative glow-green";
+                cpkValText.className = "text-lg font-bold code-font text-emerald-400";
+            } else if (cpk < 1.00) {
+                cpkBox.className = "bg-red-950/40 p-2.5 rounded border border-red-500 text-center relative glow-red";
+                cpkValText.className = "text-lg font-bold code-font text-red-500";
+            } else {
+                cpkBox.className = "bg-slate-950 p-2.5 rounded border border-slate-800 text-center relative";
+                cpkValText.className = "text-lg font-bold code-font text-amber-500";
+            }
+        }
+
+
+        // ==========================================
+        // 7. RENDER VISUALS (CANVAS RENDERING)
+        // ==========================================
+        function renderConveyor() {
+            cc.clearRect(0, 0, conveyorCanvas.width, conveyorCanvas.height);
+
+            // Draw line base
+            cc.fillStyle = '#1e293b';
+            cc.fillRect(0, 45, conveyorCanvas.width, 24);
+            cc.strokeStyle = '#334155';
+            cc.lineWidth = 1.5;
+            cc.strokeRect(0, 45, conveyorCanvas.width, 24);
+
+            // Roller wheels
+            cc.fillStyle = '#475569';
+            for (let x = 20; x < conveyorCanvas.width; x += 50) {
+                cc.beginPath();
+                cc.arc(x, 57, 6, 0, Math.PI * 2);
+                cc.fill();
+            }
+
+            // Laser Probe Tower
+            const sensorX = conveyorCanvas.width * 0.7;
+            cc.fillStyle = '#334155';
+            cc.fillRect(sensorX - 8, 8, 16, 20);
+            cc.strokeStyle = '#475569';
+            cc.strokeRect(sensorX - 8, 8, 16, 20);
+
+            // Laser Beam projection
+            cc.strokeStyle = 'rgba(239, 68, 68, 0.5)';
+            cc.lineWidth = 2;
+            cc.beginPath();
+            cc.moveTo(sensorX, 28);
+            cc.lineTo(sensorX, 55);
+            cc.stroke();
+
+            // Parts flow
+            partsOnBelt.forEach(part => {
+                cc.save();
+                cc.translate(part.x, 55);
+                
+                const isDefect = part.sizeVal > usl || part.sizeVal < lsl;
+                cc.shadowBlur = isDefect ? 10 : 4;
+                cc.shadowColor = isDefect ? '#ef4444' : '#6366f1';
+
+                cc.fillStyle = isDefect ? '#7f1d1d' : '#1e1b4b';
+                cc.strokeStyle = isDefect ? '#ef4444' : '#6366f1';
+                cc.lineWidth = 2;
+
+                cc.beginPath();
+                cc.arc(0, 0, 11, 0, Math.PI * 2);
+                cc.fill();
+                cc.stroke();
+
+                // Center node
+                cc.beginPath();
+                cc.arc(0, 0, 3.5, 0, Math.PI * 2);
+                cc.fillStyle = '#334155';
+                cc.fill();
+
+                cc.restore();
+            });
+        }
+
+        function renderControlChart() {
+            scc.clearRect(0, 0, spcChartCanvas.width, spcChartCanvas.height);
+            
+            const padding = 30;
+            const width = spcChartCanvas.width - (padding * 2);
+            const height = spcChartCanvas.height - (padding * 2);
+
+            const minScale = 9.80;
+            const maxScale = 10.20;
+
+            function getPixelY(val) {
+                const ratio = (val - minScale) / (maxScale - minScale);
+                return spcChartCanvas.height - padding - (ratio * height);
+            }
+
+            // Draw left Y axis
+            scc.strokeStyle = '#1e293b';
+            scc.lineWidth = 1;
+            scc.beginPath();
+            scc.moveTo(padding, padding);
+            scc.lineTo(padding, spcChartCanvas.height - padding);
+            scc.stroke();
+
+            // Sizing text indicators
+            scc.fillStyle = '#64748b';
+            scc.font = '8px monospace';
+            scc.textAlign = 'right';
+            for (let val = 9.80; val <= 10.20; val += 0.05) {
+                const y = getPixelY(val);
+                scc.fillText(`${val.toFixed(2)}`, padding - 4, y + 3.5);
+            }
+
+            // Specification Limits (USL / LSL)
+            scc.lineWidth = 1.2;
+            scc.setLineDash([2, 3]);
+            
+            scc.strokeStyle = 'rgba(239, 68, 68, 0.6)';
+            const uslY = getPixelY(usl);
+            scc.beginPath(); scc.moveTo(padding, uslY); scc.lineTo(spcChartCanvas.width - padding, uslY); scc.stroke();
+            scc.fillText("USL", spcChartCanvas.width - 4, uslY + 3);
+
+            const lslY = getPixelY(lsl);
+            scc.beginPath(); scc.moveTo(padding, lslY); scc.lineTo(spcChartCanvas.width - padding, lslY); scc.stroke();
+            scc.fillText("LSL", spcChartCanvas.width - 4, lslY + 3);
+
+            // Control Limits (UCL / LCL)
+            const standardDeviation = 0.03;
+            const ucl = targetValue + (3 * standardDeviation); 
+            const lcl = targetValue - (3 * standardDeviation); 
+
+            scc.setLineDash([4, 4]);
+            scc.strokeStyle = 'rgba(234, 179, 8, 0.55)';
+            
+            const uclY = getPixelY(ucl);
+            scc.beginPath(); scc.moveTo(padding, uclY); scc.lineTo(spcChartCanvas.width - padding, uclY); scc.stroke();
+            scc.fillText("UCL", spcChartCanvas.width - 4, uclY + 3);
+
+            const lclY = getPixelY(lcl);
+            scc.beginPath(); scc.moveTo(padding, lclY); scc.lineTo(spcChartCanvas.width - padding, lclY); scc.stroke();
+            scc.fillText("LCL", spcChartCanvas.width - 4, lclY + 3);
+
+            // Target Line (CL)
+            scc.setLineDash([]);
+            scc.strokeStyle = 'rgba(16, 185, 129, 0.5)';
+            const clY = getPixelY(targetValue);
+            scc.beginPath(); scc.moveTo(padding, clY); scc.lineTo(spcChartCanvas.width - padding, clY); scc.stroke();
+            scc.fillText("CL", spcChartCanvas.width - 4, clY + 3);
+
+            // Plot dynamic run points
+            if (measurements.length > 0) {
+                const totalPoints = measurements.length;
+                const stepX = width / Math.max(1, totalPoints - 1);
+
+                scc.strokeStyle = '#6366f1';
+                scc.lineWidth = 2;
+                scc.beginPath();
+                measurements.forEach((val, index) => {
+                    const x = padding + (index * stepX);
+                    const y = getPixelY(val);
+                    if (index === 0) scc.moveTo(x, y);
+                    else scc.lineTo(x, y);
+                });
+                scc.stroke();
+
+                measurements.forEach((val, index) => {
+                    const x = padding + (index * stepX);
+                    const y = getPixelY(val);
+                    
+                    let pointColor = '#6366f1';
+                    if (val > usl || val < lsl) {
+                        pointColor = '#ef4444'; 
+                    } else if (val > ucl || val < lcl) {
+                        pointColor = '#fbbf24'; 
+                    }
+
+                    scc.beginPath();
+                    scc.arc(x, y, 4, 0, Math.PI * 2);
+                    scc.fillStyle = pointColor;
+                    scc.shadowBlur = 4;
+                    scc.shadowColor = pointColor;
+                    scc.fill();
+                    scc.shadowBlur = 0; 
+                });
+            }
+        }
+
+
+        // ==========================================
+        // 8. UPGRADES SYSTEM INTERFACE
+        // ==========================================
+        function renderUpgrades() {
+            const upgradesListEl = document.getElementById('upgrades-list');
+            upgradesListEl.innerHTML = '';
+
+            upgrades.forEach(opt => {
+                const canAfford = budget >= opt.cost;
+                const div = document.createElement('div');
+                div.className = `p-2.5 rounded-lg border transition-all flex justify-between items-center relative overflow-hidden ${
+                    canAfford && !opt.purchased
+                    ? 'bg-slate-950 border-slate-800 hover:border-indigo-500 cursor-pointer hover:bg-slate-900'
+                    : opt.purchased 
+                    ? 'bg-slate-950 border-emerald-950 opacity-80 cursor-default'
+                    : 'bg-slate-950 border-slate-950 opacity-50 cursor-not-allowed'
+                }`;
+
+                div.innerHTML = `
+                    <div class="flex items-center gap-2">
+                        <div class="w-7 h-7 rounded bg-slate-900 flex items-center justify-center text-indigo-400">
+                            <i class="${opt.icon} text-xs"></i>
+                        </div>
+                        <div>
+                            <h4 class="text-xs font-semibold text-white">${opt.name}</h4>
+                            <p class="text-[9px] text-slate-500 max-w-[150px] leading-tight mt-0.5">${opt.desc}</p>
+                        </div>
+                    </div>
+                    <div class="text-right">
+                        ${opt.purchased 
+                          ? '<span class="text-[10px] text-emerald-400 font-bold block"><i class="fa-solid fa-check"></i> Enabled</span>' 
+                          : `<span class="text-xs font-bold ${canAfford ? 'text-amber-500' : 'text-slate-600'}">$${opt.cost}</span>`
+                        }
+                    </div>
+                `;
+
+                if (canAfford && !opt.purchased) {
+                    div.addEventListener('click', () => {
+                        buyUpgrade(opt);
+                    });
+                }
+
+                upgradesListEl.appendChild(div);
+            });
+        }
+
+        function buyUpgrade(upgrade) {
+            budget -= upgrade.cost;
+            upgrade.purchased = true;
+            upgrade.level = 1;
+
+            playSound('adjust');
+
+            if (upgrade.id === 'auto_calibrator') {
+                addSPCWarning("Auto-Calibrator activated. Standardizing process center point.", "success");
+            } else if (upgrade.id === 'heavier_vibration_damper') {
+                addSPCWarning("Vibration Isolator installed. Structural wear reduced.", "success");
+            } else if (upgrade.id === 'precision_sensor') {
+                addSPCWarning("Precision Reject core loaded. Discard penalty reduced.", "success");
+            } else if (upgrade.id === 'conveyor_upgrade') {
+                conveyorSpeed = 3.6; 
+                spawnInterval = 1300; 
+                addSPCWarning("Conveyor speed upgraded. Base part payout increased by 50%.", "success");
+            }
+
+            updateStatsUI();
+        }
+
+        function updateStatsUI() {
+            budgetText.innerText = `$${Math.floor(budget).toLocaleString()}`;
+            statsOKText.innerText = statsOK.toLocaleString();
+            statsDefectText.innerText = statsDefect.toLocaleString();
+            renderUpgrades();
+        }
+
+        function triggerSystemShutdown() {
+            playSound('alarm');
+            alertModal.classList.remove('hidden');
+        }
+
+        // Initialize display and start loop
+        updateStatsUI();
+        requestAnimationFrame(updateGame);
+
+    </script>
+</body>
+</html>
